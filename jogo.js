@@ -22,21 +22,53 @@ const CFG = {
   updraftRegen: 160    // recarga da estamina dentro da corrente
 };
 
+// quantas falhas (fôlego esgotado + quedas no abismo) levam ao game over
+const MAX_FALHAS = 3;
+
 // --- fase ---
-const SURF = 170;                // altura da superfície da água
-const POOL = [1600, 2600];       // onde começa e termina o pântano
-const END = 4600;                // onde está o bando
-const UPW = 70;                  // largura das correntes de ar
+// Cada trecho é calculado a partir do anterior: para aumentar uma área,
+// mude só o número dela e tudo que vem depois se desloca sozinho.
+const SURF = 170;                  // altura da superfície da água
+const UPW = 70;                    // largura das correntes de ar
+
+const FLORESTA = 2400;             // tamanho da floresta
+const PANTANO = 1500;              // tamanho do pântano
+const POOL = [FLORESTA, FLORESTA + PANTANO];   // onde começa e termina o pântano
+
+const CHAO_PENHASCO = 400;         // chão antes do abismo (início dos penhascos)
+const BORDA = POOL[1] + CHAO_PENHASCO;         // onde acaba o chão e começa o abismo
+const PASSO_UP = 320;              // distância entre uma corrente de ar e a próxima
+const NUM_UPS = 3;                 // correntes de ar antes e depois da ilha
+const TAM_ILHA = 400;              // largura da ilha
+
+// correntes: a primeira fica a 150 px da borda, e o pouso a 220 px da última
+const correntes = inicio => Array.from({ length: NUM_UPS }, (_, i) => inicio + 150 + i * PASSO_UP);
+const UPS_A = correntes(BORDA);
+const ILHA = [UPS_A[NUM_UPS - 1] + UPW + 220, 0];
+ILHA[1] = ILHA[0] + TAM_ILHA;
+const UPS_B = correntes(ILHA[1]);
+const UPS = [...UPS_A, ...UPS_B];              // x de cada corrente de ar
+const POUSO = UPS_B[NUM_UPS - 1] + UPW + 220;  // onde o chão volta depois do abismo
+const END = POUSO + 200;                       // onde está o bando
+const WORLD = END + 200;                       // largura total da fase
 
 // relevo: cada par é [x, altura do chão]
 const PTS = [
+  // floresta: dois buracos
   [0, 200], [800, 200], [960, 140], [961, 250], [1000, 250], [1200, 150],
-  [1600, 150], [1601, 300], [2599, 300], [2600, 120], [3000, 120],
-  [3001, 500], [4399, 500], [4400, 140], [4800, 140]
+  [1700, 150], [1860, 100], [1861, 250], [1920, 250], [2120, 150],
+  [POOL[0], 150],
+  // pântano
+  [POOL[0] + 1, 300], [POOL[1] - 1, 300], [POOL[1], 120],
+  // penhascos: abismo com a ilha no meio
+  [BORDA, 120], [BORDA + 1, 500],
+  [ILHA[0] - 1, 500], [ILHA[0], 140], [ILHA[1], 140], [ILHA[1] + 1, 500],
+  [POUSO - 1, 500], [POUSO, 140], [WORLD, 140]
 ];
-const UPS = [3150, 3470, 3790, 4110];    // x de cada corrente de ar
-const CUR = [1800, 2250];                // zona de correnteza
-const BUB = [[1720, 250], [1900, 262], [2080, 238], [2260, 258], [2440, 246]];   // bolhas
+const CUR = [POOL[0] + 300, POOL[0] + 1000];   // zona de correnteza
+const BUB = Array.from({ length: 8 }, (_, i) =>
+  [POOL[0] + 120 + i * 180, [250, 262, 238, 258, 246][i % 5]]);   // bolhas
+const CHECKS = [POOL[0] - 150, POOL[1] + 100, ILHA[0] + 70];      // checkpoints
 
 // cores
 const PAL = {
@@ -107,7 +139,7 @@ function reset() {
     x: 60, y: 200, vx: 0, vy: 0, face: 1,
     ground: true, coy: 0,
     breath: 100, stam: 100,
-    glide: false, dive: 0, forced: 0,
+    glide: false, dive: 0, semFolego: false,
     water: false, stamEmpty: false
   };
   checkpoint = 60;
@@ -121,11 +153,11 @@ reset();
 
 // --- música ---
 // Gerada aqui mesmo, não precisa de arquivo de som.
-const musica = { ctx: null, mestre: null, volume: 0.07, passo: 0, proximo: 0 };
+const musica = { ctx: null, mestre: null, volume: 0.07, passo: 0, proximo: 0, modo: 'normal' };
 
 const PASSO = 0.2;   // duração de cada nota, em segundos
 
-const NOTAS = { G4: 392, A4: 440, C5: 523, D5: 587, E5: 659, G5: 784 };
+const NOTAS = { A3: 220, C4: 262, D4: 294, E4: 330, G4: 392, A4: 440, C5: 523, D5: 587, E5: 659, G5: 784 };
 
 // melodia: 0 = silêncio
 const MELODIA = [
@@ -134,6 +166,9 @@ const MELODIA = [
   'C5', 'D5', 'E5', 'G5', 'E5', 'D5', 'C5', 0,
   'A4', 'C5', 'D5', 'C5', 'A4', 'G4', 0, 0
 ];
+
+// melodia triste do game over: desce devagar e toca uma vez só
+const MELODIA_FIM = ['A4', 'G4', 'E4', 0, 'D4', 'C4', 'A3', 0, 'A3', 0, 0, 0];
 
 // baixo: uma nota a cada 4 passos
 const BAIXO = [131, 131, 110, 110, 87, 87, 98, 98];
@@ -154,15 +189,39 @@ function tocarNota(freq, inicio, duracao, tipo, volume) {
 // agenda as próximas notas um pouco antes de tocarem
 function agendarMusica() {
   while (musica.proximo < musica.ctx.currentTime + 0.3) {
-    const nota = MELODIA[musica.passo % MELODIA.length];
-    if (nota) tocarNota(NOTAS[nota], musica.proximo, PASSO * 0.9, 'square', 0.5);
-    if (musica.passo % 4 === 0) {
-      const baixo = BAIXO[(musica.passo / 4) % BAIXO.length];
-      tocarNota(baixo, musica.proximo, PASSO * 3.6, 'triangle', 0.9);
+    const fim = musica.modo === 'gameover';
+    const duracao = fim ? PASSO * 2.5 : PASSO;   // no game over fica mais lenta
+    if (fim) {
+      if (musica.passo >= MELODIA_FIM.length) return;   // acabou: silêncio
+      const nota = MELODIA_FIM[musica.passo];
+      if (nota) tocarNota(NOTAS[nota], musica.proximo, duracao * 0.9, 'square', 0.5);
+      if (musica.passo === 0) tocarNota(110, musica.proximo, duracao * 6, 'triangle', 0.9);
+    } else {
+      const nota = MELODIA[musica.passo % MELODIA.length];
+      if (nota) tocarNota(NOTAS[nota], musica.proximo, PASSO * 0.9, 'square', 0.5);
+      if (musica.passo % 4 === 0) {
+        const baixo = BAIXO[(musica.passo / 4) % BAIXO.length];
+        tocarNota(baixo, musica.proximo, PASSO * 3.6, 'triangle', 0.9);
+      }
     }
     musica.passo++;
-    musica.proximo += PASSO;
+    musica.proximo += duracao;
   }
+}
+
+// troca entre a música normal e a do game over
+function trocarMusica(modo) {
+  musica.modo = modo;
+  musica.passo = 0;
+  if (musica.ctx) musica.proximo = musica.ctx.currentTime + 0.05;
+}
+
+// conta as falhas e, se passou do limite, entra em game over
+function verificarGameOver() {
+  if (stats.falls + stats.breath < MAX_FALHAS) return false;
+  estado = 'gameover';
+  trocarMusica('gameover');
+  return true;
 }
 
 function iniciarMusica() {
@@ -187,6 +246,7 @@ addEventListener('keydown', e => {
 
   if (e.code === 'KeyR') {
     reset();
+    trocarMusica('normal');
     estado = 'play';
     stats.start = performance.now();
     return;
@@ -213,6 +273,20 @@ addEventListener('blur', () => {
 addEventListener('focus', () => {
   if (musica.ctx) musica.ctx.resume();
 });
+
+// leva o pato de volta ao último ponto salvo, com fôlego e estamina cheios
+function voltarAoCheckpoint() {
+  pato.x = checkpoint;
+  pato.y = alturaChao(checkpoint);
+  pato.vx = 0;
+  pato.vy = 0;
+  pato.ground = true;
+  pato.water = false;
+  pato.dive = 0;
+  pato.breath = 100;
+  pato.semFolego = false;
+  pato.stam = 100;
+}
 
 // --- movimento ---
 function update(dt) {
@@ -252,17 +326,15 @@ function update(dt) {
         pato.breath = Math.min(100, pato.breath + CFG.bubbleRegen * dt);
       }
     }
-    // sem fôlego: sobe à superfície e perde velocidade, mas não morre
+    // sem fôlego: conta uma falha (só uma vez por esgotamento) e fica em zero
+    if (pato.breath > 0) pato.semFolego = false;
     if (pato.breath <= 0) {
-      pato.breath = 35;
-      pato.vy = -200;
-      pato.vx *= 0.4;
-      pato.forced = 1;
-      stats.breath++;
-    }
-    if (pato.forced > 0) {
-      pato.forced -= dt;
-      pato.vy = Math.min(pato.vy, -120);
+      pato.breath = 0;
+      if (!pato.semFolego) {
+        pato.semFolego = true;
+        stats.breath++;
+        if (!verificarGameOver()) voltarAoCheckpoint();
+      }
     }
     // impulso ao sair da água: quanto mais fundo mergulhou, mais alto sobe
     if (pulou && centroY < SURF + 14) {
@@ -352,7 +424,7 @@ function update(dt) {
     pato.vx = 0;
     proximoX = pato.x;
   }
-  pato.x = limitar(proximoX, 8, 4780);
+  pato.x = limitar(proximoX, 8, WORLD - 20);
 
   // sobe ou desce
   const chao = alturaChao(pato.x);
@@ -385,15 +457,12 @@ function update(dt) {
   // caiu no abismo: volta para o último ponto salvo
   if (pato.y > 380) {
     stats.falls++;
-    pato.x = checkpoint;
-    pato.y = alturaChao(checkpoint);
-    pato.vx = 0;
-    pato.vy = 0;
-    pato.ground = true;
-    pato.stam = 100;
+    if (verificarGameOver()) return;   // game over: não volta ao checkpoint
+    voltarAoCheckpoint();
   }
-  if (pato.x > 1450 && checkpoint < 1450) checkpoint = 1450;
-  if (pato.x > 2700 && checkpoint < 2700) checkpoint = 2700;
+  for (const c of CHECKS) {
+    if (pato.x > c && checkpoint < c) checkpoint = c;
+  }
 
   // chegou no bando: começa a comemoração
   if (estado === 'play' && pato.x >= END) {
@@ -403,7 +472,7 @@ function update(dt) {
   }
 
   // câmera segue o pato
-  camX += (limitar(pato.x - 190 + pato.vx * 0.25, 0, 4800 - 480) - camX) * Math.min(1, 6 * dt);
+  camX += (limitar(pato.x - 190 + pato.vx * 0.25, 0, WORLD - 480) - camX) * Math.min(1, 6 * dt);
   camY += (limitar(pato.y - 170, 0, 130) - camY) * Math.min(1, 6 * dt);
 }
 
@@ -497,13 +566,18 @@ function draw() {
   // daqui para baixo tudo acompanha a câmera
   ctx.translate(-ox, -oy);
 
-  // árvores da floresta
-  for (let x = 60; x < 1600; x += 120) {
+  // árvores da floresta e da ilha
+  const arvore = x => {
     ctx.fillStyle = PAL.dirt;
     ctx.fillRect(x + 14, alturaChao(x) - 34, 8, 34);
     ctx.fillStyle = PAL.mus;
     ctx.fillRect(x - 4, alturaChao(x) - 78, 44, 48);
+  };
+  for (let x = 60; x < POOL[0]; x += 120) {
+    if (Math.abs(alturaChao(x) - alturaChao(x + 40)) < 30) arvore(x);   // não em cima de buraco
   }
+  arvore(ILHA[0] + 70);
+  arvore(ILHA[0] + 250);
 
   // chão, desenhado em colunas de 4 px
   for (let x = Math.floor(ox / 4) * 4; x < ox + 484; x += 4) {
@@ -512,7 +586,8 @@ function draw() {
     const naAgua = x > POOL[0] && x < POOL[1];
     ctx.fillStyle = naAgua ? PAL.deep : PAL.dirt;
     ctx.fillRect(x, g, 4, 400 - g);
-    ctx.fillStyle = x > 2600 ? '#7B8794' : naAgua ? '#5B7F3A' : PAL.leaf;
+    const naIlha = x >= ILHA[0] && x <= ILHA[1];
+    ctx.fillStyle = naIlha ? PAL.leaf : x > POOL[1] ? '#7B8794' : naAgua ? '#5B7F3A' : PAL.leaf;
     ctx.fillRect(x, g, 4, 3);
   }
 
@@ -637,6 +712,13 @@ function hud() {
   }
   if (estado === 'pause') {
     painel('PAUSA', ['P para continuar · R para reiniciar']);
+  }
+  if (estado === 'gameover') {
+    painel('GAME OVER', [
+      `Quedas no abismo: ${stats.falls}`,
+      `Fôlego esgotado: ${stats.breath}`,
+      'R para tentar de novo'
+    ]);
   }
   if (estado === 'end') {
     painel('O BANDO!', [
