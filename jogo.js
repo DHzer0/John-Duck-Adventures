@@ -26,8 +26,7 @@ const CFG = {
 const MAX_FALHAS = 3;
 
 // --- fase ---
-// Cada trecho é calculado a partir do anterior: para aumentar uma área,
-// mude só o número dela e tudo que vem depois se desloca sozinho.
+
 const SURF = 170;                  // altura da superfície da água
 const UPW = 70;                    // largura das correntes de ar
 
@@ -81,7 +80,7 @@ const tela = document.getElementById('c');
 const ctx = tela.getContext('2d');
 let zoom = 1;
 
-// deixa a tela em escala inteira para o pixel não borrar
+
 function fit() {
   const escala = Math.max(1, Math.min(
     Math.floor((innerWidth - 30) / 480),
