@@ -5,13 +5,13 @@ Jogo de plataforma 2D em pixel art feito para rodar direto no navegador. Você c
 > Projeto de curso — Etapa 8 · **Design e Desenvolvimento de Jogos** · **UFOP**
 > Autor: **Dhaniel Henrique Ferreira Soares**
 
+🎮 **[Jogue agora no navegador](https://dhzer0.github.io/John-Duck-Adventures/)**
+
 ![Tela inicial](docs/tela-inicial.png)
 
 ## 🎥 Vídeo de gameplay
 
-▶️ **[Assistir no YouTube](https://youtu.be/TiFkD12DHag)**
-
-O vídeo também está neste repositório: [`gameplay/gameplay-john-duck.mp4`](gameplay/gameplay-john-duck.mp4) (cerca de 48 s, 3,4 MB).
+▶️ **[Assistir no YouTube](https://youtu.be/-m7RLToi61M)**
 
 ## 📖 Sobre o jogo
 
@@ -21,9 +21,9 @@ A fase tem três trechos, todos com uma mecânica própria:
 |---|---|
 | 🌲 **Floresta** | Corra, suba rampas e pule os buracos. Segurando o pulo no ar, John **plana**, mas a estamina é limitada. |
 | 🌊 **Pântano** | John nada em qualquer direção. Mergulhar gasta **fôlego**: as bolhas de ar recarregam, e subir à superfície também. Há uma zona de **correnteza** que empurra para a direita. |
-| ⛰️ **Penhascos** | Um abismo enorme separa John do bando. As **correntes de ar** o levantam e recarregam a estamina, então é só ir de uma a outra. |
+| ⛰️ **Penhascos** | Um abismo enorme separa John do bando. As **correntes de ar** o levantam e recarregam a estamina, então é só ir de uma a outra, com uma ilha no meio para respirar. |
 
-Cair no abismo leva John de volta ao último **checkpoint** (o início do pântano e o início dos penhascos). Ficar sem fôlego ou sem estamina não mata, só atrapalha. Ao chegar no bando, uma tela final mostra o tempo e quantas vezes você caiu ou esgotou o fôlego e a estamina.
+Cair no abismo ou ficar sem fôlego leva John de volta ao último **checkpoint** (o início do pântano, o início dos penhascos e a ilha). Ficar sem estamina não mata, só atrapalha. Com três falhas é fim de jogo: aperte `R` para tentar de novo. Ao chegar no bando, uma tela final mostra o tempo e quantas vezes você caiu ou esgotou o fôlego e a estamina.
 
 ![Gameplay](docs/gameplay.png)
 
@@ -49,13 +49,17 @@ O jogo é feito só com HTML, CSS e JavaScript puro. **Não precisa instalar nad
 - Conexão com a internet apenas para carregar as fontes pixeladas (Google Fonts). Sem internet o jogo funciona normalmente, só com uma fonte padrão no lugar.
 - Teclado (o jogo não tem controles de toque).
 
-### Opção 1 — Baixar e abrir (mais simples)
+### Opção 1 — Jogar online (mais simples)
+
+Abra **<https://dhzer0.github.io/John-Duck-Adventures/>** no navegador, aperte uma tecla e jogue. Não precisa baixar nada.
+
+### Opção 2 — Baixar e abrir
 
 1. Nesta página do GitHub, clique em **Code ▸ Download ZIP**.
 2. Extraia o arquivo `.zip` em qualquer pasta.
 3. Dê dois cliques em **`index.html`**. O jogo abre no navegador.
 
-### Opção 2 — Clonar com Git
+### Opção 3 — Clonar com Git
 
 ```bash
 git clone https://github.com/DHzer0/John-Duck-Adventures.git
@@ -64,7 +68,7 @@ cd John-Duck-Adventures
 
 Depois abra o arquivo `index.html` no navegador.
 
-### Opção 3 — Servidor local (opcional)
+### Opção 4 — Servidor local (opcional)
 
 Se preferir rodar por um servidor local, execute na pasta do projeto:
 
